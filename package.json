@@ -1,0 +1,20 @@
+{
+  "name": "afisha-events-coursework",
+  "version": "0.1.0",
+  "private": true,
+  "author" : "Мочалов Никита",
+  "description": "Курсовой проект «Афиша мероприятий»",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev:server": "npm run start:dev --workspace @afisha/server",
+    "dev:client": "npm run dev --workspace @afisha/client",
+    "build:server": "npm run build --workspace @afisha/server",
+    "build:client": "npm run build --workspace @afisha/client"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

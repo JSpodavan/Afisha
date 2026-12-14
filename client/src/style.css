@@ -1,0 +1,85 @@
+:root {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  color: #20231f;
+  background: #f7f6f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  scroll-behavior: smooth;
+}
+
+* { box-sizing: border-box; }
+body { min-width: 320px; margin: 0; }
+a { color: inherit; text-decoration: none; }
+.page-shell { width: min(1160px, calc(100% - 64px)); margin: 0 auto; }
+.topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e7e5de; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font: 800 20px 'Segoe UI', Arial, sans-serif; letter-spacing: -1px; }
+.brand-mark { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 10px; background: #c8f169; font-size: 17px; }
+.brand-dot { color: #6c9030; }
+.navigation { display: flex; gap: 34px; color: #686c65; font-size: 13px; }
+.navigation a:hover, .organizer-link:hover { color: #56801d; }
+.organizer-link { font-size: 13px; font-weight: 600; }
+.organizer-link span { margin-left: 5px; color: #719932; }
+.hero { display: grid; grid-template-columns: 1fr 0.92fr; align-items: center; min-height: 490px; padding: 48px 0 60px; }
+.hero-copy { padding: 12px 0; }
+.eyebrow { margin: 0 0 17px; color: #75806a; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+.live-dot { display: inline-block; width: 7px; height: 7px; margin: 0 8px 1px 0; border-radius: 50%; background: #8fc638; box-shadow: 0 0 0 4px #e5efd7; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { margin-bottom: 20px; font: 800 clamp(43px, 5vw, 66px)/1.08 'Segoe UI', Arial, sans-serif; letter-spacing: -3.4px; }
+h1 span { color: #8aaa4e; }
+.hero-description { max-width: 430px; margin-bottom: 28px; color: #70736c; font-size: 15px; line-height: 1.7; }
+.primary-button { display: inline-flex; align-items: center; gap: 27px; padding: 14px 18px; border-radius: 8px; background: #262a24; color: white; font-size: 13px; font-weight: 600; transition: transform .2s, background .2s; }
+.primary-button:hover { transform: translateY(-2px); background: #41483a; }
+.primary-button span { color: #c8f169; font-size: 17px; }
+.hero-art { position: relative; display: grid; min-height: 360px; place-items: center; overflow: hidden; border-radius: 20px; background: #e9eddf; }
+.art-orbit { position: absolute; border: 1px solid rgba(99, 122, 67, .18); border-radius: 50%; }
+.orbit-one { width: 400px; height: 400px; }
+.orbit-two { width: 300px; height: 300px; }
+.art-star { position: absolute; top: 36px; right: 54px; color: #9abb5f; font-size: 31px; }
+.ticket-card { position: relative; z-index: 1; width: min(300px, 72%); padding: 15px; border: 1px solid #e8e6df; border-radius: 11px; background: #fffefa; box-shadow: 0 18px 45px rgba(55, 64, 42, .15); transform: rotate(-4deg); }
+.ticket-topline, .ticket-footer { display: flex; justify-content: space-between; align-items: center; color: #797d73; font-size: 9px; }
+.ticket-topline { padding: 2px 2px 12px; letter-spacing: .8px; }
+.ticket-illustration { display: flex; height: 170px; flex-direction: column; justify-content: center; align-items: center; border-radius: 7px; background: #c8f169; color: #31421b; }
+.ticket-illustration span { font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+.ticket-illustration strong { margin-top: -5px; font: 800 58px/1 'Segoe UI', Arial, sans-serif; letter-spacing: -4px; }
+.ticket-footer { padding: 13px 2px 2px; font-size: 10px; }
+.ticket-footer strong { color: #292d25; font-size: 11px; }
+.waitlist-note { position: absolute; z-index: 2; right: 6%; bottom: 52px; display: flex; align-items: center; gap: 10px; padding: 12px 15px; border: 1px solid rgba(225, 229, 215, .9); border-radius: 10px; background: #fffefa; box-shadow: 0 8px 25px rgba(55, 64, 42, .09); color: #85887f; font-size: 10px; line-height: 1.5; transform: rotate(3deg); }
+.waitlist-note strong { color: #33382d; font-size: 11px; }
+.note-icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 8px; background: #eff6e3; color: #698e34; font-size: 17px; }
+.events-section { padding: 19px 0 70px; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+.section-heading .eyebrow { margin-bottom: 9px; }
+h2 { margin-bottom: 0; font: 700 27px 'Segoe UI', Arial, sans-serif; letter-spacing: -1px; }
+.section-count { padding-bottom: 4px; color: #999b94; font-size: 11px; }
+.empty-state { display: flex; align-items: center; gap: 16px; padding: 23px 25px; border: 1px dashed #d9dcd0; border-radius: 12px; background: rgba(255, 255, 255, .36); }
+.empty-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 12px; background: #e9efdc; color: #799c45; font-size: 21px; }
+.empty-state h3 { margin-bottom: 5px; font: 700 14px 'Segoe UI', Arial, sans-serif; }
+.empty-state p { margin-bottom: 0; color: #898c83; font-size: 12px; }
+.footer { display: flex; justify-content: space-between; padding: 19px 0 26px; border-top: 1px solid #e7e5de; color: #93958e; font-size: 10px; }
+.api-indicator { display: inline-flex; align-items: center; gap: 7px; }
+.indicator-dot { width: 6px; height: 6px; border-radius: 50%; background: #b7b8b1; }
+.api-online .indicator-dot { background: #73ad32; }
+.api-offline .indicator-dot { background: #d18862; }
+
+@media (max-width: 720px) {
+  .page-shell { width: min(100% - 36px, 540px); }
+  .topbar { height: 68px; }
+  .navigation { display: none; }
+  .hero { grid-template-columns: 1fr; gap: 28px; padding: 44px 0 40px; }
+  h1 { letter-spacing: -2.5px; }
+  .hero-art { min-height: 320px; }
+  .events-section { padding-bottom: 45px; }
+  .section-heading { align-items: start; gap: 12px; flex-direction: column; }
+}
+
+@media (max-width: 420px) {
+  .organizer-link { font-size: 11px; }
+  .hero-art { min-height: 285px; }
+  .ticket-illustration { height: 145px; }
+  .waitlist-note { right: 3%; bottom: 34px; }
+  .footer { gap: 12px; flex-direction: column; }
+}
