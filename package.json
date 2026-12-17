@@ -2,7 +2,7 @@
   "name": "afisha-events-coursework",
   "version": "0.1.0",
   "private": true,
-  "author" : "Мочалов Никита",
+  "author": "Мочалов Никита",
   "description": "Курсовой проект «Афиша мероприятий»",
   "workspaces": [
     "server",
@@ -12,9 +12,17 @@
     "dev:server": "npm run start:dev --workspace @afisha/server",
     "dev:client": "npm run dev --workspace @afisha/client",
     "build:server": "npm run build --workspace @afisha/server",
-    "build:client": "npm run build --workspace @afisha/client"
+    "build:client": "npm run build --workspace @afisha/client",
+    "lint": "eslint ."
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

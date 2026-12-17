@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../database/entities/user.entity.js';
+import { Event } from '../database/entities/event.entity.js';
 import { Venue } from '../database/entities/venue.entity.js';
 import type { CreateVenueDto } from './dto/create-venue.dto.js';
 import type { UpdateVenueDto } from './dto/update-venue.dto.js';
@@ -16,12 +17,20 @@ export class VenuesService {
   constructor(
     @InjectRepository(Venue)
     private readonly venues: Repository<Venue>,
+    @InjectRepository(Event)
+    private readonly events: Repository<Event>,
   ) {}
 
   findAll(): Promise<Venue[]> {
     return this.venues.find({ order: { name: 'ASC', id: 'ASC' } });
   }
 
+  findMine(userId: string): Promise<Venue[]> {
+    return this.venues.find({
+      where: { createdBy: { id: userId } },
+      order: { name: 'ASC', id: 'ASC' },
+    });
+  }
   async findOne(id: string): Promise<Venue> {
     this.assertId(id);
     const venue = await this.venues.findOne({ where: { id } });
@@ -38,15 +47,25 @@ export class VenuesService {
   }
 
   async update(id: string, dto: UpdateVenueDto, userId: string): Promise<Venue> {
-    const venue = await this.findOne(id);
-    if (venue.createdBy?.id !== userId) {
-      const ownedVenue = await this.venues.findOne({
-        where: { id, createdBy: { id: userId } },
-      });
-      if (!ownedVenue) throw new ForbiddenException('Можно изменять только свои площадки');
-      Object.assign(ownedVenue, dto);
-      return this.venues.save(ownedVenue);
+    this.assertId(id);
+    const venue = await this.venues.findOne({ where: { id, createdBy: { id: userId } } });
+    if (!venue) {
+      const exists = await this.venues.exist({ where: { id } });
+      if (!exists) throw new NotFoundException('Площадка не найдена');
+      throw new ForbiddenException('Можно изменять только свои площадки');
     }
+
+    if (dto.capacity !== undefined) {
+      const incompatibleEvents = await this.events
+        .createQueryBuilder('event')
+        .where('event.venue_id = :venueId', { venueId: id })
+        .andWhere('event.participant_limit > :capacity', { capacity: dto.capacity })
+        .getCount();
+      if (incompatibleEvents > 0) {
+        throw new ConflictException('Вместимость площадки не может быть меньше лимита участников существующего события');
+      }
+    }
+
     Object.assign(venue, dto);
     return this.venues.save(venue);
   }

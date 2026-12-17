@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -7,15 +8,18 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  Res,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
-import { Roles } from '../auth/decorators/roles.decorator.js';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { OrganizerOnly } from '../auth/decorators/access.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.js';
-import { UserRole } from '../database/entities/domain.types.js';
+import { ALLOWED_EVENT_IMAGE_TYPES, MAX_EVENT_IMAGE_SIZE_BYTES } from '../database/entities/domain.types.js';
 import { CreateEventDto } from './dto/create-event.dto.js';
 import { FindEventsDto } from './dto/find-events.dto.js';
 import { UpdateEventDto } from './dto/update-event.dto.js';
@@ -25,6 +29,32 @@ import { EventsService } from './events.service.js';
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
+
+  @Get('files/:storageKey')
+  @ApiOperation({ summary: 'Получить обложку события' })
+  async getImage(@Param('storageKey') storageKey: string, @Res() response: Response): Promise<void> {
+    const image = await this.eventsService.getImage(storageKey);
+    response.type(image.mimeType);
+    response.setHeader('Cache-Control', 'public, max-age=3600');
+    response.sendFile(image.path);
+  }
+
+  @Post(':id/image')
+  @OrganizerOnly()
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', {
+    storage: memoryStorage(),
+    limits: { fileSize: MAX_EVENT_IMAGE_SIZE_BYTES },
+    fileFilter: (_request, file, callback) => {
+      if (!ALLOWED_EVENT_IMAGE_TYPES.includes(file.mimetype as (typeof ALLOWED_EVENT_IMAGE_TYPES)[number])) return callback(new BadRequestException('Поддерживаются JPEG, PNG и WebP'), false);
+      callback(null, true);
+    },
+  }))
+  @ApiOperation({ summary: 'Загрузить или заменить обложку своего события' })
+  uploadImage(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthenticatedUser) {
+    return this.eventsService.uploadImage(id, user.sub, file);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Найти опубликованные события с фильтрами и пагинацией' })
@@ -39,14 +69,18 @@ export class EventsController {
   }
 
   @Get('mine')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Получить свои события, включая черновики (только организатор)' })
   findMine(@CurrentUser() user: AuthenticatedUser) {
     return this.eventsService.findMine(user.sub);
   }
 
+  @Get(':id/registrations')
+  @OrganizerOnly()
+  @ApiOperation({ summary: 'Посмотреть список участников своего события (только организатор)' })
+  findRegistrations(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.eventsService.findRegistrations(id, user.sub);
+  }
   @Get(':id')
   @ApiOperation({ summary: 'Получить опубликованное событие по ID' })
   findPublishedById(@Param('id') id: string) {
@@ -54,27 +88,21 @@ export class EventsController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Создать черновик события (только организатор)' })
   create(@Body() dto: CreateEventDto, @CurrentUser() user: AuthenticatedUser) {
     return this.eventsService.create(dto, user.sub);
   }
 
   @Patch(':id/publish')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Опубликовать своё будущее событие (только организатор)' })
   publish(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.eventsService.publish(id, user.sub);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Изменить своё событие (только организатор)' })
   update(
     @Param('id') id: string,
@@ -85,9 +113,7 @@ export class EventsController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Удалить своё событие (только организатор)' })
   remove(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.eventsService.remove(id, user.sub);

@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { EventsModule } from './events/events.module.js';
 import { databaseEntities } from './database/entities/index.js';
 import { InitialSchema1765630000000 } from './database/migrations/1765630000000-initial-schema.js';
+import { RegistrationsModule } from './registrations/registrations.module.js';
 import { VenuesModule } from './venues/venues.module.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { VenuesModule } from './venues/venues.module.js';
     AuthModule,
     VenuesModule,
     EventsModule,
+    RegistrationsModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['../.env', '.env'],

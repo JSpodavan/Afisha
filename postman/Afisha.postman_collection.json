@@ -1,0 +1,562 @@
+{
+  "info": {
+    "_postman_id": "7b80c719-29bf-4fdd-8a1b-9eab4cdcf391",
+    "name": "Афиша мероприятий — API и автотесты",
+    "description": "Сценарий проверяет регистрацию участников, JWT, права ролей, создание события и лист ожидания. Перед запуском задайте organizerEmail и organizerPassword для существующего аккаунта организатора. Запускайте запросы по порядку через Collection Runner.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "organizerEmail",
+      "value": ""
+    },
+    {
+      "key": "organizerPassword",
+      "value": ""
+    },
+    {
+      "key": "organizerToken",
+      "value": ""
+    },
+    {
+      "key": "participantToken",
+      "value": ""
+    },
+    {
+      "key": "secondParticipantToken",
+      "value": ""
+    },
+    {
+      "key": "venueId",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('API отвечает успешно', function () { pm.response.to.have.status(200); });",
+              "pm.test('Сервис сообщает status=ok', function () { pm.expect(pm.response.json().status).to.eql('ok'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Вход организатора",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{organizerEmail}}\",\n  \"password\": \"{{organizerPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Организатор вошёл', function () { pm.response.to.have.status(200); });",
+              "const data = pm.response.json();",
+              "pm.collectionVariables.set('organizerToken', data.accessToken);",
+              "pm.test('Роль пользователя — ORGANIZER', function () { pm.expect(data.user.role).to.eql('ORGANIZER'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Создать площадку",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{organizerToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Тестовая площадка {{runId}}\",\n  \"address\": \"Иркутск, тестовый адрес\",\n  \"capacity\": 100,\n  \"description\": \"Площадка для автотестов коллекции Postman\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/venues",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "venues"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Площадка создана', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('venueId', String(pm.response.json().id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Проверка защищённого списка площадок",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{organizerToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/venues/mine",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "venues",
+            "mine"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Организатор получил список своих площадок', function () { pm.response.to.have.status(200); });",
+              "pm.test('Только что созданная площадка присутствует в списке', function () { pm.expect(pm.response.json().some((venue) => String(venue.id) === pm.collectionVariables.get('venueId'))).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Создать событие с одним местом",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{organizerToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Тестовое событие {{runId}}\",\n  \"description\": \"Событие для проверки подтверждённой регистрации и листа ожидания.\",\n  \"startsAt\": \"2030-01-20T10:00:00+08:00\",\n  \"endsAt\": \"2030-01-20T12:00:00+08:00\",\n  \"participantLimit\": 1,\n  \"venueId\": \"{{venueId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/events",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Событие создано', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('eventId', String(pm.response.json().id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Опубликовать событие",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{organizerToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/events/{{eventId}}/publish",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "{{eventId}}",
+            "publish"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Событие опубликовано', function () { pm.response.to.have.status(200); });",
+              "pm.test('Статус события PUBLISHED', function () { pm.expect(pm.response.json().status).to.eql('PUBLISHED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Регистрация первого участника",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"participant.{{runId}}@example.test\",\n  \"fullName\": \"Тестовый участник 1\",\n  \"password\": \"Test-password-123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "register"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Первый участник зарегистрирован', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('participantToken', pm.response.json().accessToken);",
+              "pm.test('Новая учётная запись имеет роль PARTICIPANT', function () { pm.expect(pm.response.json().user.role).to.eql('PARTICIPANT'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Регистрация второго участника",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"participant2.{{runId}}@example.test\",\n  \"fullName\": \"Тестовый участник 2\",\n  \"password\": \"Test-password-123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "register"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Второй участник зарегистрирован', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('secondParticipantToken', pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Первый участник получает место",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{participantToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/events/{{eventId}}/registrations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "{{eventId}}",
+            "registrations"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Первая регистрация создана', function () { pm.response.to.have.status(201); });",
+              "pm.test('Первый участник получил подтверждённое место', function () { pm.expect(pm.response.json().status).to.eql('CONFIRMED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Второй участник попадает в лист ожидания",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{secondParticipantToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/events/{{eventId}}/registrations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "{{eventId}}",
+            "registrations"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Вторая регистрация создана', function () { pm.response.to.have.status(201); });",
+              "pm.test('Второй участник добавлен в лист ожидания', function () { pm.expect(pm.response.json().status).to.eql('WAITLISTED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Проверить список записей и очередь",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{organizerToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/events/{{eventId}}/registrations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "{{eventId}}",
+            "registrations"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Организатор видит список регистраций', function () { pm.response.to.have.status(200); });",
+              "const summary = pm.response.json();",
+              "pm.test('Есть одно подтверждённое место и один ожидающий', function () { pm.expect(summary.confirmedCount).to.eql(1); pm.expect(summary.waitingCount).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Участник не может открыть список организатора",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{participantToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/events/mine",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "mine"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Доступ участнику запрещён', function () { pm.response.to.have.status(403); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Фильтр и пагинация событий",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/events?page=1&limit=10&search={{runId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            },
+            {
+              "key": "search",
+              "value": "{{runId}}"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Поиск вернул страницу событий', function () { pm.response.to.have.status(200); });",
+              "const page = pm.response.json();",
+              "pm.test('Формат ответа содержит пагинацию', function () { pm.expect(page).to.have.property('items'); pm.expect(page).to.have.property('total'); pm.expect(page).to.have.property('page', 1); pm.expect(page).to.have.property('limit', 10); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.info.requestName === '1. Health') pm.collectionVariables.set('runId', String(Date.now()));"
+        ]
+      }
+    }
+  ]
+}

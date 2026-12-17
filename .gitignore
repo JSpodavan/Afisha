@@ -4,3 +4,10 @@ dist/
 .env.*
 !.env.example
 *.tsbuildinfo
+/server/uploads/
+*.local
+.vite/
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc

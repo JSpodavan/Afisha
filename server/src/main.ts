@@ -10,9 +10,12 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
 
   app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: config.get<string>('CLIENT_ORIGIN', 'http://localhost:5173'),
-  });
+  const clientOrigins = config
+    .get<string>('CLIENT_ORIGIN', 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: clientOrigins });
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,

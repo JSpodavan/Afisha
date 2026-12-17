@@ -6,15 +6,11 @@ import {
   Param,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
-import { Roles } from '../auth/decorators/roles.decorator.js';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { OrganizerOnly } from '../auth/decorators/access.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.js';
-import { UserRole } from '../database/entities/domain.types.js';
 import { CreateVenueDto } from './dto/create-venue.dto.js';
 import { UpdateVenueDto } from './dto/update-venue.dto.js';
 import { VenuesService } from './venues.service.js';
@@ -30,6 +26,12 @@ export class VenuesController {
     return this.venuesService.findAll();
   }
 
+  @Get('mine')
+  @OrganizerOnly()
+  @ApiOperation({ summary: 'Получить свои площадки (только организатор)' })
+  findMine(@CurrentUser() user: AuthenticatedUser) {
+    return this.venuesService.findMine(user.sub);
+  }
   @Get(':id')
   @ApiOperation({ summary: 'Получить площадку по ID' })
   findOne(@Param('id') id: string) {
@@ -37,18 +39,14 @@ export class VenuesController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Создать площадку (только организатор)' })
   create(@Body() dto: CreateVenueDto, @CurrentUser() user: AuthenticatedUser) {
     return this.venuesService.create(dto, user.sub);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Изменить свою площадку (только организатор)' })
   update(
     @Param('id') id: string,
@@ -59,9 +57,7 @@ export class VenuesController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ORGANIZER)
-  @ApiBearerAuth()
+  @OrganizerOnly()
   @ApiOperation({ summary: 'Удалить свою площадку, если у неё нет событий' })
   remove(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.venuesService.remove(id, user.sub);
