@@ -9,6 +9,7 @@ import {
   UpdateDateColumn,
   type Relation,
 } from 'typeorm';
+import { Index } from 'typeorm';
 import { EventStatus } from './domain.types.js';
 import { EventFile } from './event-file.entity.js';
 import { Registration } from './registration.entity.js';
@@ -16,6 +17,9 @@ import { User } from './user.entity.js';
 import { Venue } from './venue.entity.js';
 
 @Entity({ name: 'events' })
+@Index('events_status_starts_at_idx', ['status', 'startsAt'])
+@Index('events_venue_id_idx', ['venue'])
+@Index('events_organizer_id_idx', ['organizer'])
 @Check('events_valid_time', '"ends_at" > "starts_at"')
 @Check('events_participant_limit_positive', '"participant_limit" > 0')
 @Check(

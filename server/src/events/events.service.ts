@@ -1,24 +1,30 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Logger,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { User } from '../database/entities/user.entity.js';
 import { Event, EventFile, EventStatus, Registration, RegistrationStatus, ALLOWED_EVENT_IMAGE_TYPES, MAX_EVENT_IMAGE_SIZE_BYTES } from '../database/entities/index.js';
 import { Venue } from '../database/entities/venue.entity.js';
 import type { CreateEventDto } from './dto/create-event.dto.js';
 import type { FindEventsDto } from './dto/find-events.dto.js';
+import type { FindRegistrationsDto } from './dto/find-registrations.dto.js';
 import type { UpdateEventDto } from './dto/update-event.dto.js';
 
 @Injectable()
 export class EventsService {
+  private readonly logger = new Logger(EventsService.name);
+
   constructor(
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
     @InjectRepository(Event)
     private readonly events: Repository<Event>,
     @InjectRepository(Venue)
@@ -29,16 +35,26 @@ export class EventsService {
     private readonly registrations: Repository<Registration>,
   ) {}
 
-  async findPublished(query: FindEventsDto) {
+  findPublished(query: FindEventsDto) {
+    return this.findCatalog(query, false);
+  }
+
+  findArchived(query: FindEventsDto) {
+    return this.findCatalog(query, true);
+  }
+
+  private async findCatalog(query: FindEventsDto, archived: boolean) {
     if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
       throw new BadRequestException('Дата начала фильтра не может быть позже даты окончания');
     }
 
+    const now = new Date();
     const builder = this.events
       .createQueryBuilder('event')
       .leftJoinAndSelect('event.venue', 'venue')
       .leftJoinAndSelect('event.files', 'files')
-      .where('event.status = :status', { status: EventStatus.PUBLISHED });
+      .where('event.status = :status', { status: EventStatus.PUBLISHED })
+      .andWhere(archived ? 'event.endsAt < :now' : 'event.endsAt >= :now', { now });
 
     if (query.search) {
       builder.andWhere('(event.title ILIKE :search OR event.description ILIKE :search)', {
@@ -51,27 +67,38 @@ export class EventsService {
 
     const { page, limit } = query;
     const [items, total] = await builder
-      .orderBy('event.startsAt', 'ASC')
-      .addOrderBy('event.id', 'ASC')
+      .orderBy('event.startsAt', archived ? 'DESC' : 'ASC')
+      .addOrderBy('event.id', archived ? 'DESC' : 'ASC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
 
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
   }
-
-  async findRegistrations(id: string, userId: string) {
+  async findRegistrations(id: string, userId: string, query: FindRegistrationsDto) {
     const event = await this.findOwned(id, userId);
-    const registrations = await this.registrations.find({
-      where: { event: { id } },
-      relations: { user: true },
-      order: { registeredAt: 'ASC', id: 'ASC' },
-    });
+    const where = { event: { id } };
+    const [confirmedCount, waitingCount, [registrations, total]] = await Promise.all([
+      this.registrations.count({ where: { ...where, status: RegistrationStatus.CONFIRMED } }),
+      this.registrations.count({ where: { ...where, status: RegistrationStatus.WAITLISTED } }),
+      this.registrations.findAndCount({
+        where,
+        relations: { user: true },
+        order: { registeredAt: 'ASC', id: 'ASC' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+    ]);
+
     return {
       eventId: event.id,
       participantLimit: event.participantLimit,
-      confirmedCount: registrations.filter((item) => item.status === RegistrationStatus.CONFIRMED).length,
-      waitingCount: registrations.filter((item) => item.status === RegistrationStatus.WAITLISTED).length,
+      confirmedCount,
+      waitingCount,
+      total,
+      page: query.page,
+      limit: query.limit,
+      pages: Math.ceil(total / query.limit),
       registrations: registrations.map((item) => ({
         id: item.id,
         fullName: item.user.fullName,
@@ -191,35 +218,56 @@ export class EventsService {
   }
 
   async update(id: string, dto: UpdateEventDto, userId: string): Promise<Event> {
-    const event = await this.findOwned(id, userId);
-    const venue = dto.venueId
-      ? await this.findOwnedVenue(dto.venueId, userId)
-      : event.venue;
-
-    const startsAt = dto.startsAt ? new Date(dto.startsAt) : event.startsAt;
-    const endsAt = dto.endsAt ? new Date(dto.endsAt) : event.endsAt;
-    const participantLimit = dto.participantLimit ?? event.participantLimit;
-    this.validateEventValues(startsAt, endsAt, participantLimit, venue.capacity);
-    const confirmed = await this.events
-      .createQueryBuilder('event')
-      .leftJoin('event.registrations', 'registration')
-      .select('COUNT(registration.id)', 'count')
-      .where('event.id = :eventId', { eventId: id })
-      .andWhere('registration.status = :status', { status: RegistrationStatus.CONFIRMED })
-      .getRawOne<{ count: string }>();
-    if (Number(confirmed?.count ?? 0) > participantLimit) {
-      throw new BadRequestException('Лимит участников нельзя уменьшить ниже числа подтверждённых регистраций');
-    }
-
-    if (dto.title !== undefined) event.title = dto.title;
-    if (dto.description !== undefined) event.description = dto.description;
-    event.startsAt = startsAt;
-    event.endsAt = endsAt;
-    event.participantLimit = participantLimit;
-    event.venue = venue;
-    return this.events.save(event);
+    await this.findOwned(id, userId);
+    return this.dataSource.transaction(async (manager) => {
+      const eventRepository = manager.getRepository(Event);
+      const event = await eventRepository
+        .createQueryBuilder('event')
+        .leftJoinAndSelect('event.venue', 'venue')
+        .leftJoinAndSelect('event.organizer', 'organizer')
+        .setLock('pessimistic_write', undefined, ['event'])
+        .where('event.id = :id', { id })
+        .andWhere('organizer.id = :userId', { userId })
+        .getOne();
+      if (!event) throw new NotFoundException('Событие не найдено');
+      const venue = dto.venueId ? await this.findOwnedVenue(dto.venueId, userId) : event.venue;
+      const startsAt = dto.startsAt ? new Date(dto.startsAt) : event.startsAt;
+      const endsAt = dto.endsAt ? new Date(dto.endsAt) : event.endsAt;
+      const previousLimit = event.participantLimit;
+      const participantLimit = dto.participantLimit ?? previousLimit;
+      this.validateEventValues(startsAt, endsAt, participantLimit, venue.capacity);
+      const registrations = manager.getRepository(Registration);
+      const confirmedCount = await registrations.count({
+        where: { event: { id }, status: RegistrationStatus.CONFIRMED },
+      });
+      if (confirmedCount > participantLimit) {
+        throw new BadRequestException(
+          'Лимит участников нельзя уменьшить ниже числа подтверждённых регистраций',
+        );
+      }
+      if (dto.title !== undefined) event.title = dto.title;
+      if (dto.description !== undefined) event.description = dto.description;
+      event.startsAt = startsAt;
+      event.endsAt = endsAt;
+      event.participantLimit = participantLimit;
+      event.venue = venue;
+      const saved = await eventRepository.save(event);
+      if (participantLimit > previousLimit) {
+        const waiting = await registrations.find({
+          where: { event: { id }, status: RegistrationStatus.WAITLISTED },
+          order: { registeredAt: 'ASC', id: 'ASC' },
+          take: participantLimit - confirmedCount,
+        });
+        const statusUpdatedAt = new Date();
+        for (const registration of waiting) {
+          registration.status = RegistrationStatus.CONFIRMED;
+          registration.statusUpdatedAt = statusUpdatedAt;
+        }
+        if (waiting.length > 0) await registrations.save(waiting);
+      }
+      return saved;
+    });
   }
-
   async publish(id: string, userId: string): Promise<Event> {
     const event = await this.findOwned(id, userId);
     if (event.startsAt <= new Date()) {
@@ -231,10 +279,17 @@ export class EventsService {
 
   async remove(id: string, userId: string): Promise<{ message: string }> {
     const event = await this.findOwned(id, userId);
+    const files = await this.eventFiles.find({ where: { event: { id } } });
     await this.events.remove(event);
+    const directory = join(process.cwd(), 'uploads', 'events');
+    const cleanup = await Promise.allSettled(
+      files.map((file) => fs.rm(join(directory, file.storageKey), { force: true })),
+    );
+    if (cleanup.some((result) => result.status === 'rejected')) {
+      this.logger.error('Не удалось удалить файлы обложек события ' + id);
+    }
     return { message: 'Событие удалено' };
   }
-
   private async findOwnedVenue(id: string, userId: string): Promise<Venue> {
     const venue = await this.venues.findOne({ where: { id, createdBy: { id: userId } } });
     if (venue) return venue;

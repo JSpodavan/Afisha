@@ -22,6 +22,7 @@ import type { AuthenticatedUser } from '../auth/types/authenticated-user.js';
 import { ALLOWED_EVENT_IMAGE_TYPES, MAX_EVENT_IMAGE_SIZE_BYTES } from '../database/entities/domain.types.js';
 import { CreateEventDto } from './dto/create-event.dto.js';
 import { FindEventsDto } from './dto/find-events.dto.js';
+import { FindRegistrationsDto } from './dto/find-registrations.dto.js';
 import { UpdateEventDto } from './dto/update-event.dto.js';
 import { EventsService } from './events.service.js';
 
@@ -68,6 +69,17 @@ export class EventsController {
     return this.eventsService.findPublished(query);
   }
 
+  @Get('archive')
+  @ApiOperation({ summary: 'Найти прошедшие опубликованные события с фильтрами и пагинацией' })
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  @ApiQuery({ name: 'search', required: false, example: 'лекция' })
+  @ApiQuery({ name: 'venueId', required: false, example: '1' })
+  @ApiQuery({ name: 'from', required: false, example: '2026-01-01T00:00:00+08:00' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-12-31T23:59:59+08:00' })
+  findArchived(@Query() query: FindEventsDto) {
+    return this.eventsService.findArchived(query);
+  }
   @Get('mine')
   @OrganizerOnly()
   @ApiOperation({ summary: 'Получить свои события, включая черновики (только организатор)' })
@@ -77,11 +89,16 @@ export class EventsController {
 
   @Get(':id/registrations')
   @OrganizerOnly()
-  @ApiOperation({ summary: 'Посмотреть список участников своего события (только организатор)' })
-  findRegistrations(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.eventsService.findRegistrations(id, user.sub);
-  }
-  @Get(':id')
+  @ApiOperation({ summary: 'Посмотреть страницу списка посетителей своего события (только организатор)' })
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, example: 25, maximum: 25 })
+  findRegistrations(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: FindRegistrationsDto,
+  ) {
+    return this.eventsService.findRegistrations(id, user.sub, query);
+  }  @Get(':id')
   @ApiOperation({ summary: 'Получить опубликованное событие по ID' })
   findPublishedById(@Param('id') id: string) {
     return this.eventsService.findPublishedById(id);

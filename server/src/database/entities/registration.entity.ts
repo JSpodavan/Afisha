@@ -8,11 +8,14 @@ import {
   Unique,
   type Relation,
 } from 'typeorm';
+import { Index } from 'typeorm';
 import { RegistrationStatus } from './domain.types.js';
 import { Event } from './event.entity.js';
 import { User } from './user.entity.js';
 
 @Entity({ name: 'registrations' })
+@Index('registrations_event_status_queue_idx', ['event', 'status', 'registeredAt', 'id'])
+@Index('registrations_user_id_idx', ['user'])
 @Unique('registrations_one_per_user_event', ['event', 'user'])
 @Check(
   'registrations_status_chk',

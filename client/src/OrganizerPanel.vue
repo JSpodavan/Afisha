@@ -18,6 +18,7 @@ const venues = ref<Venue[]>([]);
 const events = ref<EventItem[]>([]);
 const registrationSummaries = ref<Record<string, RegistrationSummary>>({});
 const expandedRegistrations = ref<Record<string, boolean>>({});
+const registrationPages = ref<Record<string, number>>({});
 const loadingRegistrations = ref('');
 const busy = ref(false);
 const savingVenue = ref(false);
@@ -181,20 +182,24 @@ async function deleteEvent(event: EventItem) {
   } catch (reason) { setError(reason); }
 }
 
-async function toggleRegistrations(event: EventItem) {
-  if (registrationSummaries.value[event.id]) {
-    expandedRegistrations.value = { ...expandedRegistrations.value, [event.id]: !expandedRegistrations.value[event.id] };
-    return;
-  }
+async function loadRegistrationPage(event: EventItem, page: number) {
   loadingRegistrations.value = event.id;
   try {
-    const summary = await request<RegistrationSummary>(`/events/${event.id}/registrations`);
+    const summary = await request<RegistrationSummary>(`/events/${event.id}/registrations?page=${page}&limit=25`);
     registrationSummaries.value = { ...registrationSummaries.value, [event.id]: summary };
+    registrationPages.value = { ...registrationPages.value, [event.id]: summary.page };
     expandedRegistrations.value = { ...expandedRegistrations.value, [event.id]: true };
   } catch (reason) { setError(reason); }
   finally { loadingRegistrations.value = ''; }
 }
 
+async function toggleRegistrations(event: EventItem) {
+  if (registrationSummaries.value[event.id]) {
+    expandedRegistrations.value = { ...expandedRegistrations.value, [event.id]: !expandedRegistrations.value[event.id] };
+    return;
+  }
+  await loadRegistrationPage(event, 1);
+}
 function registrationStatusLabel(status: RegistrationSummary['registrations'][number]['status']) {
   return status === 'CONFIRMED' ? 'Место подтверждено' : status === 'WAITLISTED' ? 'Лист ожидания' : 'Отменена';
 }
@@ -279,7 +284,7 @@ onMounted(load);
       <article v-for="event in events" :key="event.id" class="managed-event">
         <div class="managed-event-info"><div class="managed-event-title"><h4>{{ event.title }}</h4><span class="event-status" :class="'status-' + event.status.toLowerCase()">{{ statusLabel(event.status) }}</span></div><p>{{ dateLabel(event.startsAt) }} · {{ event.venue.name }} · лимит {{ event.participantLimit }}</p></div>
         <label class="button button-light image-upload">{{ event.files?.length ? 'Заменить обложку' : 'Добавить обложку' }}<input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadImage(event, $event.target as HTMLInputElement)" /></label>
-        <div class="managed-event-actions"><button class="button button-light" type="button" @click="editEvent(event)">Изменить</button><button class="button button-light" type="button" :disabled="loadingRegistrations === event.id" @click="toggleRegistrations(event)">{{ loadingRegistrations === event.id ? 'Загружаем…' : expandedRegistrations[event.id] ? 'Скрыть участников' : 'Участники' }}</button><button v-if="event.status === 'DRAFT'" class="button button-dark" type="button" @click="publishEvent(event)">Опубликовать</button><button class="button button-danger" type="button" @click="deleteEvent(event)">Удалить</button></div><div v-if="expandedRegistrations[event.id] && registrationSummaries[event.id]" class="registration-summary"><p class="registration-counts">Подтверждено: {{ registrationSummaries[event.id]!.confirmedCount }} / {{ registrationSummaries[event.id]!.participantLimit }} · в ожидании: {{ registrationSummaries[event.id]!.waitingCount }}</p><div v-for="registration in registrationSummaries[event.id]!.registrations" :key="registration.id" class="registration-row"><div><strong>{{ registration.fullName }}</strong><span>{{ registration.email }}</span></div><div><span>{{ registrationStatusLabel(registration.status) }}</span><small>{{ registrationDate(registration.registeredAt) }}</small></div></div><p v-if="!registrationSummaries[event.id]!.registrations.length" class="organizer-hint">Пока никто не записался.</p></div>
+        <div class="managed-event-actions"><button class="button button-light" type="button" @click="editEvent(event)">Изменить</button><button class="button button-light" type="button" :disabled="loadingRegistrations === event.id" @click="toggleRegistrations(event)">{{ loadingRegistrations === event.id ? 'Загружаем…' : expandedRegistrations[event.id] ? 'Скрыть посетителей' : 'Посетители' }}</button><button v-if="event.status === 'DRAFT'" class="button button-dark" type="button" @click="publishEvent(event)">Опубликовать</button><button class="button button-danger" type="button" @click="deleteEvent(event)">Удалить</button></div><div v-if="expandedRegistrations[event.id] && registrationSummaries[event.id]" class="registration-summary"><p class="registration-counts">Подтверждено: {{ registrationSummaries[event.id]!.confirmedCount }} / {{ registrationSummaries[event.id]!.participantLimit }} · в ожидании: {{ registrationSummaries[event.id]!.waitingCount }}</p><div v-for="registration in registrationSummaries[event.id]!.registrations" :key="registration.id" class="registration-row"><div><strong>{{ registration.fullName }}</strong><span>{{ registration.email }}</span></div><div><span>{{ registrationStatusLabel(registration.status) }}</span><small>{{ registrationDate(registration.registeredAt) }}</small></div></div><p v-if="registrationSummaries[event.id]!.total === 0" class="organizer-hint">Пока никто не записался.</p><div v-if="registrationSummaries[event.id]!.pages > 1" class="registration-pagination"><button class="button button-light" type="button" :disabled="loadingRegistrations === event.id || (registrationPages[event.id] ?? 1) <= 1" @click="loadRegistrationPage(event, (registrationPages[event.id] ?? 1) - 1)">Назад</button><span>Страница {{ registrationPages[event.id] ?? 1 }} из {{ registrationSummaries[event.id]!.pages }}</span><button class="button button-light" type="button" :disabled="loadingRegistrations === event.id || (registrationPages[event.id] ?? 1) >= registrationSummaries[event.id]!.pages" @click="loadRegistrationPage(event, (registrationPages[event.id] ?? 1) + 1)">Дальше</button></div></div>
       </article>
       <p v-if="!events.length" class="organizer-hint">Пока нет созданных событий.</p>
     </div>
@@ -305,6 +310,7 @@ onMounted(load);
 .managed-venue p { margin:6px 0 0; color:#81857b; font-size:11px; }
 .managed-heading span { color: #85897e; font-size: 11px; }
 .registration-summary { width: 100%; padding: 12px; border-top: 1px solid #eeefe9; background: #fafbf7; }
+.registration-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #eeefe9; color: #74786e; font-size: 11px; }
 .registration-counts { margin: 0 0 8px; color: #69715f; font-size: 11px; font-weight: 650; }
 .registration-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #eeefe9; font-size: 11px; }
 .registration-row div { display: grid; gap: 4px; }

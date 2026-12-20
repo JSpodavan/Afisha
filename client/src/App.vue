@@ -19,6 +19,7 @@ const search = ref('');
 const venueId = ref('');
 const fromDate = ref('');
 const toDate = ref('');
+const catalogView = ref<'upcoming' | 'archive'>('upcoming');
 const page = ref(1);
 const pages = ref(0);
 const total = ref(0);
@@ -48,12 +49,13 @@ async function loadEvents(nextPage = 1) {
     if (venueId.value) query.set('venueId', venueId.value);
     if (fromDate.value) query.set('from', new Date(`${fromDate.value}T00:00:00`).toISOString());
     if (toDate.value) query.set('to', new Date(`${toDate.value}T23:59:59.999`).toISOString());
-    const result = await request<EventPage>(`/events?${query}`);
+    const endpoint = catalogView.value === 'archive' ? '/events/archive' : '/events';
+    const result = await request<EventPage>(`${endpoint}?${query}`);
     events.value = result.items;
     page.value = result.page;
     pages.value = result.pages;
     total.value = result.total;
-    if (user.value?.role === 'PARTICIPANT' && token.value) {
+    if (catalogView.value === 'upcoming' && user.value?.role === 'PARTICIPANT' && token.value) {
       const entries = await Promise.all(result.items.map(async (event) => {
         try {
           return [event.id, await request<Registration>(`/events/${event.id}/registrations/me`)] as const;
@@ -66,6 +68,13 @@ async function loadEvents(nextPage = 1) {
     } else registrations.value = {};
   } catch (reason) { showError(reason); }
   finally { loading.value = false; }
+}
+
+async function setCatalogView(view: 'upcoming' | 'archive') {
+  if (catalogView.value === view) return;
+  catalogView.value = view;
+  registrations.value = {};
+  await loadEvents(1);
 }
 
 async function refreshCatalog() {
@@ -180,7 +189,7 @@ onMounted(async () => {
     <div v-if="message || error" class="message-banner" :class="{ 'message-error': error }" role="status">{{ error || message }}</div>
 
     <section id="events" class="events-section">
-      <div class="section-heading"><div><p class="eyebrow">Выбирай, куда пойти</p><h2>Ближайшие события</h2></div><div class="section-tools"><span class="section-count">{{ total }} событий</span><button class="button button-light" type="button" :disabled="loading" @click="loadEvents(page)">Обновить</button></div></div>
+      <div class="section-heading"><div><p class="eyebrow">Выбирай, куда пойти</p><h2>{{ catalogView === 'upcoming' ? 'Ближайшие события' : 'Архив событий' }}</h2></div><div class="section-tools"><span class="section-count">{{ total }} событий</span><button class="button button-light" type="button" :disabled="loading" @click="loadEvents(page)">Обновить</button><button class="button button-light" type="button" :disabled="loading" @click="setCatalogView(catalogView === 'upcoming' ? 'archive' : 'upcoming')">{{ catalogView === 'upcoming' ? 'Архив событий' : 'Ближайшие события' }}</button></div></div>
       <form class="filters" @submit.prevent="loadEvents(1)">
         <label class="form-field search-field"><span>Поиск</span><input v-model="search" placeholder="Название или описание" maxlength="100" /></label>
         <label class="form-field"><span>Площадка</span><select v-model="venueId"><option value="">Все площадки</option><option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option></select></label>
@@ -192,19 +201,20 @@ onMounted(async () => {
       <div v-else-if="events.length" class="event-grid">
         <article v-for="event in events" :key="event.id" class="event-card">
           <img v-if="event.files?.length" class="event-cover" :src="`${API_BASE_URL}/events/files/${encodeURIComponent(event.files[0]!.storageKey)}`" :alt="`Обложка события «${event.title}»`" />
-          <div class="event-card-top"><span class="event-tag">СОБЫТИЕ</span><span class="event-place-count">Лимит {{ event.participantLimit }} мест</span></div>
+          <div class="event-card-top"><span class="event-tag">{{ catalogView === 'archive' ? 'АРХИВ' : 'СОБЫТИЕ' }}</span><span class="event-place-count">Лимит {{ event.participantLimit }} мест</span></div>
           <h3>{{ event.title }}</h3><p class="event-description">{{ event.description }}</p>
           <div class="event-details"><span><strong>Когда</strong>{{ dateLabel(event.startsAt) }}</span><span><strong>Где</strong>{{ event.venue.name }}, {{ event.venue.address }}</span></div>
-          <div v-if="user?.role === 'PARTICIPANT'" class="event-actions">
+          <div v-if="catalogView === 'upcoming' && user?.role === 'PARTICIPANT'" class="event-actions">
             <span v-if="registrations[event.id] && registrations[event.id]?.status !== 'CANCELLED'" class="registration-badge">{{ statusLabel(registrations[event.id]!.status) }}</span>
             <span v-else-if="registrations[event.id]?.status === 'CANCELLED'" class="registration-cancelled">Запись отменена</span>
             <button v-if="!registrations[event.id] || registrations[event.id]?.status === 'CANCELLED'" class="button button-dark" type="button" :disabled="pending === event.id" @click="register(event)">{{ pending === event.id ? 'Подождите…' : 'Записаться' }}</button>
             <button v-else class="button button-light" type="button" :disabled="pending === event.id" @click="cancel(event)">Отменить запись</button>
           </div>
+          <p v-else-if="catalogView === 'archive'" class="event-login-hint">Мероприятие завершилось</p>
           <p v-else-if="!user" class="event-login-hint">Войдите, чтобы записаться</p>
         </article>
       </div>
-      <div v-else class="empty-state"><span class="empty-icon">✳</span><div><h3>Событий пока нет</h3><p>Измените фильтры или загляните позже.</p></div></div>
+      <div v-else class="empty-state"><span class="empty-icon">✳</span><div><h3>{{ catalogView === 'archive' ? 'В архиве пока нет событий' : 'Событий пока нет' }}</h3><p>Измените фильтры или загляните позже.</p></div></div>
       <div v-if="pages > 1" class="pagination"><button class="button button-light" :disabled="page <= 1 || loading" @click="loadEvents(page - 1)">Назад</button><span>Страница {{ page }} из {{ pages }}</span><button class="button button-light" :disabled="page >= pages || loading" @click="loadEvents(page + 1)">Дальше</button></div>
     </section>
 

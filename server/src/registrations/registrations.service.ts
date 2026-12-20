@@ -34,6 +34,9 @@ export class RegistrationsService {
       if (event.startsAt <= new Date()) {
         throw new BadRequestException('Нельзя записаться на уже начавшееся событие');
       }
+      if (event.endsAt <= new Date()) {
+        throw new BadRequestException('Нельзя записаться на завершившееся событие');
+      }
 
       const registrations = manager.getRepository(Registration);
       const existing = await registrations.findOne({

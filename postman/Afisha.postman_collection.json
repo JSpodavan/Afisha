@@ -109,9 +109,9 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('Организатор вошёл', function () { pm.response.to.have.status(200); });",
-              "const data = pm.response.json();",
-              "pm.collectionVariables.set('organizerToken', data.accessToken);",
-              "pm.test('Роль пользователя — ORGANIZER', function () { pm.expect(data.user.role).to.eql('ORGANIZER'); });"
+              "const loginResult = pm.response.json();",
+              "pm.collectionVariables.set('organizerToken', loginResult.accessToken);",
+              "pm.test('Роль пользователя — ORGANIZER', function () { pm.expect(loginResult.user.role).to.eql('ORGANIZER'); });"
             ]
           }
         }
@@ -542,6 +542,47 @@
               "pm.test('Поиск вернул страницу событий', function () { pm.response.to.have.status(200); });",
               "const page = pm.response.json();",
               "pm.test('Формат ответа содержит пагинацию', function () { pm.expect(page).to.have.property('items'); pm.expect(page).to.have.property('total'); pm.expect(page).to.have.property('page', 1); pm.expect(page).to.have.property('limit', 10); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Архив прошедших событий",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/events/archive?page=1&limit=10",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "events",
+            "archive"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Архив доступен', function () { pm.response.to.have.status(200); });",
+              "const archive = pm.response.json();",
+              "pm.test('Архив содержит страницу результатов', function () { pm.expect(archive).to.have.property('items'); pm.expect(archive).to.have.property('total'); pm.expect(archive).to.have.property('page', 1); pm.expect(archive).to.have.property('limit', 10); });",
+              "pm.test('В архиве только завершившиеся события', function () { pm.expect(archive.items.every((event) => new Date(event.endsAt) < new Date())).to.eql(true); });"
             ]
           }
         }

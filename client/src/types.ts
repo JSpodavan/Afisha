@@ -42,6 +42,10 @@ export type RegistrationSummary = {
   participantLimit: number;
   confirmedCount: number;
   waitingCount: number;
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
   registrations: { id: string; fullName: string; email: string; status: RegistrationStatus; registeredAt: string }[];
 };
 

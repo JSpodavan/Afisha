@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   Entity,
   ManyToOne,
@@ -11,6 +12,7 @@ import { Event } from './event.entity.js';
 import { User } from './user.entity.js';
 
 @Entity({ name: 'venues' })
+@Check('venues_capacity_positive', '"capacity" > 0')
 export class Venue {
   @PrimaryGeneratedColumn('identity', { type: 'bigint' })
   id!: string;

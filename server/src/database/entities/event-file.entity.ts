@@ -7,10 +7,12 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { Index } from 'typeorm';
 import { Event } from './event.entity.js';
 import { User } from './user.entity.js';
 
 @Entity({ name: 'event_files' })
+@Index('event_files_event_id_idx', ['event'])
 @Check(
   'event_files_mime_type_chk',
   '"mime_type" IN (\'image/jpeg\', \'image/png\', \'image/webp\')',
