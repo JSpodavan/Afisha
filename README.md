@@ -54,9 +54,8 @@
    npm.cmd run dev:client
    ```
 
-Клиент доступен на `http://localhost:5173`, проверка API — `http://localhost:3000/api/health`, документация Swagger — `http://localhost:3000/api/docs`.
+Клиент доступен на `http://localhost:5173`, документация Swagger — `http://localhost:3000/api/docs`.
 
-Команды с `npm.cmd` подходят для PowerShell, если выполнение `npm.ps1` запрещено системной политикой.
 
 ## Демонстрационные данные
 
